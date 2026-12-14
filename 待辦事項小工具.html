@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>個人工作待辦事項管理｜本機 JSON 即時同步工具</title>
+  <style>
+    :root {
+      --primary: #0078c8; --primary-hover: #005fa3;
+      --accent: #00a040; --accent-hover: #008535;
+      --bg: #f3f7fb; --card-bg: #ffffff; --border: #dde4ec;
+      --text-main: #1e293b; --text-muted: #64748b;
+      --danger: #dc2626; --warning: #d97706;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+      background: var(--bg); color: var(--text-main);
+      line-height: 1.5; font-size: 15px; padding-bottom: 48px;
+    }
+    .js-boot-warning {
+      background: #fee2e2; color: #991b1b; padding: 14px 20px;
+      font-weight: 700; border-bottom: 2px solid #ef4444; text-align: center;
+    }
+    .toast-box {
+      position: fixed; top: 72px; right: 20px; z-index: 2000;
+      background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 8px;
+      font-size: 14px; font-weight: 600; box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+      display: none; max-width: 420px; border-left: 4px solid #38bdf8;
+    }
+    .top-bar {
+      background: linear-gradient(90deg, #0078c8 0%, #009868 100%);
+      color: #fff; padding: 14px 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .top-bar-inner {
+      max-width: 1260px; margin: 0 auto; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .app-title { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .file-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      font-family: inherit; font-size: 14px; cursor: pointer; border-radius: 6px;
+      border: 1px solid transparent; padding: 7px 13px; font-weight: 600;
+      transition: background 0.15s ease, transform 0.05s ease;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:active { transform: translateY(1px); }
+    .btn-icon-svg { width: 15px; height: 15px; flex-shrink: 0; }
+    .btn-white { background: #fff; color: #0f172a; border-color: rgba(255,255,255,0.5); }
+    .btn-white:hover { background: #eef2f6; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-accent:hover { background: var(--accent-hover); }
+    .btn-outline { background: #fff; color: var(--text-main); border-color: var(--border); }
+    .btn-outline:hover { background: #f8fafc; border-color: #cbd5e1; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-danger-ghost { background: transparent; color: var(--danger); padding: 4px 8px; font-size: 13px; }
+    .btn-danger-ghost:hover { background: #fef2f2; }
+    .btn-sm { padding: 4px 10px; font-size: 13px; }
+
+    .container { max-width: 1260px; margin: 18px auto 0; padding: 0 20px; display: flex; flex-direction: column; gap: 16px; }
+
+    /* 檔案狀態面板（全寬單列排版） */
+    .status-panel {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 20px; display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .status-left { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+    .status-badge { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 700; }
+    .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .badge-disconnected { background: #f1f5f9; color: #475569; }
+    .badge-disconnected .status-dot { background: #94a3b8; box-shadow: 0 0 0 3px rgba(148,163,184,0.25); }
+    .badge-waiting { background: #fef3c7; color: #b45309; }
+    .badge-waiting .status-dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,0.28); }
+    .badge-synced { background: #dcfce7; color: #15803d; }
+    .badge-synced .status-dot { background: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,0.28); animation: pulseGreen 2.2s infinite; }
+    .badge-saving { background: #dbeafe; color: #1d4ed8; }
+    .badge-saving .status-dot { background: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.28); }
+    .badge-error { background: #fee2e2; color: #b91c1c; }
+    .badge-error .status-dot { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,0.28); }
+    @keyframes pulseGreen {
+      0% { box-shadow: 0 0 0 0 rgba(22,163,74,0.45); }
+      70% { box-shadow: 0 0 0 6px rgba(22,163,74,0); }
+      100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); }
+    }
+    .status-meta {
+      font-size: 13.5px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 18px;
+    }
+    .status-meta strong { color: var(--text-main); }
+
+    .reconnect-banner {
+      background: #fffbeb; border: 1px solid #fde68a; border-left: 5px solid #f59e0b;
+      border-radius: 8px; padding: 12px 18px; display: none;
+      justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    .reconnect-banner.show { display: flex; }
+
+    .log-panel {
+      background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 12px 16px;
+      font-family: Consolas, Monaco, monospace; font-size: 13px; max-height: 170px; overflow-y: auto; display: none;
+    }
+    .log-panel.show { display: block; }
+    .log-item { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .log-item:last-child { border-bottom: none; }
+    .log-time { color: #38bdf8; margin-right: 8px; }
+    .log-read { color: #4ade80; }
+    .log-write { color: #facc15; }
+    .log-err { color: #f87171; }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .stat-card {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .stat-label { font-size: 13.5px; color: var(--text-muted); font-weight: 600; }
+    .stat-value { font-size: 23px; font-weight: 800; color: var(--text-main); }
+
+    .card {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .card-today { border-top: 4px solid #00a040; background: linear-gradient(180deg, #f7fdf9 0%, #ffffff 65px); }
+    .card-all { border-top: 4px solid #0078c8; }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
+    .card-title { font-size: 16.5px; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px; }
+    .section-count-badge { background: #e2e8f0; color: #1e293b; font-size: 12.5px; padding: 2px 9px; border-radius: 999px; font-weight: 700; }
+    .section-count-badge.green { background: #dcfce7; color: #15803d; }
+
+    .form-grid { display: grid; grid-template-columns: 2fr 1.2fr 1.05fr 1.05fr 0.85fr; gap: 12px; align-items: end; }
+    @media (max-width: 980px) { .form-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    .form-group label { font-size: 13px; font-weight: 600; color: var(--text-muted); display: flex; justify-content: space-between; align-items: center; }
+    input[type="text"], input[type="date"], select, textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+      font-family: inherit; font-size: 14px; color: var(--text-main); background: #fff;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,120,200,0.12); }
+    .form-row-bottom { margin-top: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .form-row-bottom input { flex: 1; min-width: 220px; }
+
+    .filter-section { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .system-pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .sys-pill {
+      padding: 5px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
+      border: 1px solid var(--border); background: #f8fafc; color: var(--text-main);
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sys-pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .sys-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .filter-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .filter-controls select, .filter-controls input { width: auto; min-width: 150px; }
+    .filter-controls input[type="text"] { flex: 1; min-width: 200px; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 780px; }
+    th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { font-size: 13px; color: var(--text-muted); background: #f8fafc; font-weight: 700; }
+    tr:hover td { background: #f8fbff; }
+    tr.row-done td { opacity: 0.6; background: #fafafa; }
+    tr.row-done .todo-title-text { text-decoration: line-through; color: var(--text-muted); }
+    .sys-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 6px; font-size: 12.5px; font-weight: 700; background: #f1f5f9; white-space: nowrap; }
+    .todo-title-text { font-weight: 600; font-size: 15px; word-break: break-word; }
+    .todo-note-text { font-size: 13px; color: var(--text-muted); margin-top: 2px; word-break: break-word; }
+    .date-badge { display: inline-block; font-size: 13px; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+    .due-overdue { background: #fee2e2; color: #b91c1c; font-weight: 700; }
+    .due-today { background: #ffedd5; color: #c2410c; font-weight: 700; }
+    .due-soon { background: #fef9c3; color: #854d0e; font-weight: 600; }
+    .plan-today { background: #dcfce7; color: #15803d; font-weight: 700; }
+    .status-select-inline { width: auto; padding: 4px 8px; font-size: 13px; font-weight: 600; border-radius: 6px; }
+    .empty-state { text-align: center; padding: 28px 20px; color: var(--text-muted); font-size: 14px; }
+
+    .modal-backdrop {
+      position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+      background: rgba(15,23,42,0.45); display: none; justify-content: center; align-items: center; z-index: 1500; padding: 16px;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal {
+      background: #fff; border-radius: 12px; width: 100%; max-width: 560px;
+      max-height: 90vh; overflow-y: auto; padding: 22px 24px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2);
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+    .modal-title { font-size: 17px; font-weight: 700; }
+    .sys-manage-add { display: flex; gap: 8px; margin-bottom: 16px; align-items: center; }
+    .sys-manage-list { display: flex; flex-direction: column; gap: 8px; }
+    .sys-manage-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: #f8fafc; flex-wrap: wrap; }
+    .sys-manage-item input[type="text"] { flex: 1; min-width: 140px; padding: 5px 8px; }
+    input[type="color"] { width: 36px; height: 34px; border: 1px solid var(--border); border-radius: 6px; padding: 2px; cursor: pointer; background: #fff; }
+    .link-btn { background: none; border: none; color: var(--primary); padding: 0; font-size: 12.5px; font-weight: 700; cursor: pointer; text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+  <div id="jsBootNotice" class="js-boot-warning">
+    請先將此檔案儲存至電腦硬碟，再對檔案按右鍵選擇以「Google Chrome」或「Microsoft Edge」開啟，以啟用完整互動功能！
+  </div>
+
+  <div id="toastBox" class="toast-box"></div>
+  <input type="file" id="fallbackFileInput" accept=".json,application/json" style="display:none;" />
+
+  <!-- 頂部工具列 -->
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <div class="app-title">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><path d="M9 16l2 2 4-4"></path>
+        </svg>
+        <span>個人工作待辦事項管理</span>
+      </div>
+      <div class="file-actions">
+        <button type="button" id="btnNewJson" class="btn-white">
+          <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="#0078c8" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          建立新 JSON 檔
+        </button>
+        <button type="button" id="btnOpenJson" class="btn-white">
+          <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+          開啟現有 JSON 檔
+        </button>
+        <button type="button" id="btnReloadJson" class="btn-white">
+          <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="#00a040" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+          重新讀取
+        </button>
+        <button type="button" id="btnManageSystems" class="btn-white">
+          <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          系統別維護
+        </button>
+        <button type="button" id="btnExportJson" class="btn-white">
+          <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          匯出備份
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- 瀏覽器重啟後的一鍵恢復讀取橫幅 -->
+    <div id="reconnectBanner" class="reconnect-banner">
+      <div>
+        <strong>偵測到上次綁定的本機檔案：<span id="reconnectFileName"></span></strong>
+        <div style="font-size: 13px; color: #92400e;">
+          瀏覽器重新開啟後，請點右側按鈕授權，即可直接載入該 JSON 最新內容並恢復即時寫入。
+        </div>
+      </div>
+      <button type="button" id="btnReconnect" class="btn-accent">一鍵授權並直接讀取檔案</button>
+    </div>
+
+    <!-- 檔案讀取與同步狀態面板 -->
+    <section class="status-panel">
+      <div class="status-left">
+        <span id="fileStatusBadge" class="status-badge badge-disconnected">
+          <span class="status-dot"></span>
+          <span id="fileStatusText">尚未綁定本機 JSON</span>
+        </span>
+        <div class="status-meta">
+          <span>目前檔案：<strong id="currentFileName">未連結（請點上方建立或開啟 JSON 檔）</strong></span>
+          <span>最後讀取：<strong id="lastReadTime">—</strong></span>
+          <span>最後異動同步：<strong id="lastWriteTime">—</strong></span>
+        </div>
+      </div>
+      <button type="button" id="btnToggleLog" class="btn-outline btn-sm">
+        讀寫狀態紀錄 (<span id="logCount">0</span>)
+      </button>
+    </section>
+
+    <!-- 讀寫異動歷史紀錄抽屜 -->
+    <section id="logPanel" class="log-panel"></section>
+
+    <!-- 統計總覽 -->
+    <section class="stats-grid">
+      <div class="stat-card"><span class="stat-label">未完成待辦總數</span><span id="statPending" class="stat-value" style="color: var(--primary);">0</span></div>
+      <div class="stat-card"><span class="stat-label">今日待辦（未完成）</span><span id="statToday" class="stat-value" style="color: var(--accent);">0</span></div>
+      <div class="stat-card"><span class="stat-label">已逾期未完成</span><span id="statOverdue" class="stat-value" style="color: var(--danger);">0</span></div>
+      <div class="stat-card"><span class="stat-label">已完成事項</span><span id="statDone" class="stat-value" style="color: var(--text-muted);">0</span></div>
+      <div class="stat-card"><span class="stat-label">歷史總筆數</span><span id="statTotal" class="stat-value">0</span></div>
+    </section>
+
+    <!-- 新增待辦事項卡片 -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">新增工作待辦事項</div>
+        <span style="font-size: 13px; color: var(--text-muted);">新增、修改、刪除後將立即自動同步寫入本機 JSON 檔案</span>
+      </div>
+      <form id="addTodoForm">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="addTitle">待辦事項內容 *</label>
+            <input type="text" id="addTitle" placeholder="請輸入待辦事項內容..." required />
+          </div>
+          <div class="form-group">
+            <label for="addSystem"><span>系統別 *</span><button type="button" id="btnQuickSys" class="link-btn">+ 新增/維護系統別</button></label>
+            <select id="addSystem" required></select>
+          </div>
+          <div class="form-group">
+            <label for="addPlannedDate"><span>預計執行日期</span><button type="button" id="btnSetPlannedToday" class="link-btn">帶入今日</button></label>
+            <input type="date" id="addPlannedDate" />
+          </div>
+          <div class="form-group">
+            <label for="addDueDate"><span>截止日期</span><button type="button" id="btnSetDueToday" class="link-btn">帶入今日</button></label>
+            <input type="date" id="addDueDate" />
+          </div>
+          <div class="form-group">
+            <label for="addStatus">狀態</label>
+            <select id="addStatus">
+              <option value="pending">待處理</option>
+              <option value="in_progress">進行中</option>
+              <option value="done">已完成</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row-bottom">
+          <input type="text" id="addNote" placeholder="補充備註（選填，例如：單號、負責人、驗收重點...）" />
+          <button type="submit" class="btn-primary">加入待辦並同步 JSON</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 區塊一：今日待辦事項（預設：僅未完成） -->
+    <section class="card card-today">
+      <div class="card-header">
+        <div class="card-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00a040" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          <span>今日待辦事項</span>
+          <span id="todaySectionBadge" class="section-count-badge green">0 筆</span>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+          <label style="font-size:13px; color:var(--text-muted); display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+            <input type="checkbox" id="chkIncludeOverdueInToday" checked style="width:15px;height:15px;cursor:pointer;" />
+            包含已逾期項目
+          </label>
+          <select id="todayFilterStatus" style="width:auto; padding:5px 10px; font-size:13px;">
+            <option value="active" selected>呈現：僅未完成（預設）</option>
+            <option value="all">呈現：全部（含今日已完成）</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 135px;">完成 / 狀態</th>
+              <th style="width: 155px;">系統別</th>
+              <th>今日待辦內容與備註</th>
+              <th style="width: 145px;">預計執行日期</th>
+              <th style="width: 175px;">截止日期</th>
+              <th style="width: 135px;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="todayTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 區塊二：所有待辦總覽（預設：僅未完成） -->
+    <section class="card card-all">
+      <div class="card-header">
+        <div class="card-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0078c8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+          <span>所有待辦總覽（跨全系統別）</span>
+          <span class="section-count-badge">顯示 <span id="filteredCount">0</span> / 共 <span id="allCount">0</span> 筆</span>
+        </div>
+      </div>
+      <div class="filter-section">
+        <div id="systemFilterBar" class="system-pills"></div>
+        <div class="filter-controls">
+          <select id="filterStatus">
+            <option value="active" selected>狀態：僅未完成（待處理＋進行中）</option>
+            <option value="all">狀態：顯示全部（含已完成）</option>
+            <option value="pending">狀態：待處理</option>
+            <option value="in_progress">狀態：進行中</option>
+            <option value="done">狀態：已完成</option>
+          </select>
+          <select id="sortBy">
+            <option value="dueAsc">排序：截止日期（由近到遠）</option>
+            <option value="plannedAsc">排序：預計執行日（由近到遠）</option>
+            <option value="system">排序：依系統別分組</option>
+            <option value="createdDesc">排序：最新建立優先</option>
+          </select>
+          <input type="text" id="searchKeyword" placeholder="搜尋待辦事項名稱、備註或系統別..." />
+          <button type="button" id="btnResetFilter" class="btn-outline btn-sm">重設為預設（僅未完成）</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 135px;">完成 / 狀態</th>
+              <th style="width: 155px;">系統別</th>
+              <th>待辦事項內容與備註</th>
+              <th style="width: 145px;">預計執行日期</th>
+              <th style="width: 175px;">截止日期</th>
+              <th style="width: 135px;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="todoTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 系統別維護 Modal -->
+  <div id="systemModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title">系統別維護管理</div>
+        <button type="button" id="btnCloseSysModal" class="btn-outline btn-sm">關閉</button>
+      </div>
+      <p style="font-size: 13.5px; color: var(--text-muted); margin-bottom: 12px;">
+        在此新增、修改名稱或調整顏色後，待辦選單與首頁列表會<strong>立即抓到最新系統別</strong>並同步寫入本機 JSON。
+      </p>
+      <form id="addSystemForm" class="sys-manage-add">
+        <input type="color" id="newSysColor" value="#0078c8" title="選擇標籤顏色" />
+        <input type="text" id="newSysName" placeholder="輸入新系統別名稱（如：BO後台、錢包專案、隨買預約取）" required />
+        <button type="submit" class="btn-accent">＋ 新增</button>
+      </form>
+      <div id="systemManageList" class="sys-manage-list"></div>
+    </div>
+  </div>
+
+  <!-- 編輯待辦事項 Modal -->
+  <div id="editTodoModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title">編輯待辦事項</div>
+        <button type="button" id="btnCloseEditModal" class="btn-outline btn-sm">關閉</button>
+      </div>
+      <form id="editTodoForm" style="display: flex; flex-direction: column; gap: 12px;">
+        <input type="hidden" id="editId" />
+        <div class="form-group">
+          <label for="editTitle">待辦事項內容 *</label>
+          <input type="text" id="editTitle" required />
+        </div>
+        <div class="form-group">
+          <label for="editSystem">系統別 *</label>
+          <select id="editSystem" required></select>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label for="editPlannedDate">預計執行日期</label>
+            <input type="date" id="editPlannedDate" />
+          </div>
+          <div class="form-group">
+            <label for="editDueDate">截止日期</label>
+            <input type="date" id="editDueDate" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="editStatus">狀態</label>
+          <select id="editStatus">
+            <option value="pending">待處理</option>
+            <option value="in_progress">進行中</option>
+            <option value="done">已完成</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editNote">補充備註</label>
+          <textarea id="editNote" rows="3" placeholder="輸入補充說明..."></textarea>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
+          <button type="button" id="btnCancelEdit" class="btn-outline">取消</button>
+          <button type="submit" class="btn-primary">儲存修改並同步 JSON</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var bootNotice = document.getElementById('jsBootNotice');
+      if (bootNotice) bootNotice.style.display = 'none';
+
+      var DB_NAME = 'LocalTodoJsonHandleDB_v2';
+      var STORE_NAME = 'fileHandles';
+      var HANDLE_KEY = 'boundTodoJsonFile';
+      var LOCAL_BACKUP_KEY = 'localTodoFallbackSnapshot_v2';
+
+      var fileHandle = null;
+      var isSaving = false;
+      var pendingSaveReason = '';
+      var uiFilterSystem = 'ALL';
+      var toastTimer = null;
+
+      var DEFAULT_DATA = {
+        version: '3.2',
+        updatedAt: new Date().toISOString(),
+        systems: [
+          { id: 'sys_default_1', name: '後台管理系統', color: '#0078c8' },
+          { id: 'sys_default_2', name: '前台與會員服務', color: '#00a040' },
+          { id: 'sys_default_3', name: '日常維運與其他', color: '#6366f1' }
+        ],
+        todos: []
+      };
+
+      function deepCopy(obj) { return JSON.parse(JSON.stringify(obj)); }
+      var appData = deepCopy(DEFAULT_DATA);
+      var fileLogs = [];
+
+      function safeSetStorage(k, v) { try { if (window.localStorage) window.localStorage.setItem(k, v); } catch (e) {} }
+      function safeGetStorage(k) { try { if (window.localStorage) return window.localStorage.getItem(k); } catch (e) {} return null; }
+
+      function showToast(msg, isError) {
+        var box = document.getElementById('toastBox');
+        if (!box) return;
+        box.textContent = msg;
+        box.style.borderLeftColor = isError ? '#ef4444' : '#38bdf8';
+        box.style.display = 'block';
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { box.style.display = 'none'; }, 3500);
+      }
+
+      window.onerror = function (msg) {
+        showToast('發生執行錯誤：' + msg, true);
+        addFileLog('error', '腳本例外：' + msg);
+      };
+
+      function pad2(n) { return n < 10 ? '0' + n : String(n); }
+      function formatNowTime(d) {
+        var dt = d || new Date();
+        return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()) + ' ' +
+               pad2(dt.getHours()) + ':' + pad2(dt.getMinutes()) + ':' + pad2(dt.getSeconds());
+      }
+      function getTodayDateStr() {
+        var dt = new Date();
+        return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate());
+      }
+      function escapeHtml(str) {
+        if (!str) return '';
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      /********************************************************************
+       * 檔案狀態與 IndexedDB 記憶本機 JSON FileHandle
+       ********************************************************************/
+      function addFileLog(type, message) {
+        fileLogs.unshift({ time: formatNowTime(), type: type, message: message });
+        if (fileLogs.length > 60) fileLogs.pop();
+        document.getElementById('logCount').textContent = String(fileLogs.length);
+        var html = '';
+        for (var i = 0; i < fileLogs.length; i++) {
+          var item = fileLogs[i];
+          var cls = item.type === 'read' ? 'log-read' : (item.type === 'write' ? 'log-write' : 'log-err');
+          var tag = item.type === 'read' ? '[讀取]' : (item.type === 'write' ? '[寫入]' : '[狀態]');
+          html += '<div class="log-item"><span class="log-time">' + item.time + '</span><span class="' + cls + '">' + tag + '</span> ' + escapeHtml(item.message) + '</div>';
+        }
+        document.getElementById('logPanel').innerHTML = html;
+      }
+
+      function updateStatusUI(mode, statusLabel, opts) {
+        var options = opts || {};
+        var map = {
+          disconnected: 'badge-disconnected', waiting: 'badge-waiting',
+          synced: 'badge-synced', saving: 'badge-saving', error: 'badge-error'
+        };
+        document.getElementById('fileStatusBadge').className = 'status-badge ' + (map[mode] || 'badge-disconnected');
+        document.getElementById('fileStatusText').textContent = statusLabel;
+        if (options.fileName !== undefined) document.getElementById('currentFileName').textContent = options.fileName;
+        if (options.readTime !== undefined) document.getElementById('lastReadTime').textContent = options.readTime;
+        if (options.writeTime !== undefined) document.getElementById('lastWriteTime').textContent = options.writeTime;
+      }
+
+      function openHandleDB() {
+        return new Promise(function (resolve, reject) {
+          if (!window.indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
+          try {
+            var req = window.indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = function (e) {
+              var db = e.target.result;
+              if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+            };
+            req.onsuccess = function () { resolve(req.result); };
+            req.onerror = function () { reject(req.error); };
+          } catch (err) { reject(err); }
+        });
+      }
+
+      function saveFileHandleToDB(handle) {
+        return openHandleDB().then(function (db) {
+          return new Promise(function (resolve) {
+            try {
+              var tx = db.transaction(STORE_NAME, 'readwrite');
+              tx.objectStore(STORE_NAME).put(handle, HANDLE_KEY);
+              tx.oncomplete = function () { resolve(); };
+              tx.onerror = function () { resolve(); };
+            } catch (e) { resolve(); }
+          });
+        }).catch(function () {});
+      }
+
+      function getSavedFileHandleFromDB() {
+        return openHandleDB().then(function (db) {
+          return new Promise(function (resolve) {
+            try {
+              var tx = db.transaction(STORE_NAME, 'readonly');
+              var req = tx.objectStore(STORE_NAME).get(HANDLE_KEY);
+              req.onsuccess = function () { resolve(req.result || null); };
+              req.onerror = function () { resolve(null); };
+            } catch (e) { resolve(null); }
+          });
+        }).catch(function () { return null; });
+      }
+
+      /* 本機 JSON 讀寫核心 */
+      function normalizeLoadedData(parsed) {
+        var obj = parsed || {};
+        var systems = [];
+        if (Array.isArray(obj.systems) && obj.systems.length > 0) {
+          for (var i = 0; i < obj.systems.length; i++) {
+            var s = obj.systems[i] || {};
+            systems.push({
+              id: String(s.id || ('sys_' + Date.now() + '_' + i)),
+              name: String(s.name || '未命名系統'),
+              color: String(s.color || '#0078c8')
+            });
+          }
+        } else {
+          systems = deepCopy(DEFAULT_DATA.systems);
+        }
+
+        var todos = [];
+        if (Array.isArray(obj.todos)) {
+          for (var j = 0; j < obj.todos.length; j++) {
+            var t = obj.todos[j] || {};
+            var fillStatus = (t.status === 'pending' || t.status === 'in_progress' || t.status === 'done') ? t.status : 'pending';
+            todos.push({
+              id: String(t.id || ('todo_' + Date.now() + '_' + j)),
+              title: String(t.title || ''),
+              systemId: String(t.systemId || systems[0].id),
+              plannedDate: String(t.plannedDate || ''),
+              dueDate: String(t.dueDate || ''),
+              status: fillStatus,
+              note: String(t.note || ''),
+              createdAt: t.createdAt || new Date().toISOString(),
+              updatedAt: t.updatedAt || new Date().toISOString()
+            });
+          }
+        }
+
+        return { version: '3.2', updatedAt: obj.updatedAt || new Date().toISOString(), systems: systems, todos: todos };
+      }
+
+      function triggerJsonDownload(customName) {
+        var blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = customName || (fileHandle ? fileHandle.name : ('work_todos_' + getTodayDateStr() + '.json'));
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        addFileLog('write', '已下載匯出 JSON 檔案：「' + a.download + '」');
+        showToast('已匯出下載 JSON 檔案：' + a.download, false);
+      }
+
+      function readFromBoundFile(handle, triggerSource) {
+        var rawWasEmpty = false;
+        return handle.getFile().then(function (file) {
+          return file.text();
+        }).then(function (rawText) {
+          var parsed = {};
+          if (!rawText || rawText.replace(/\s+/g, '') === '') {
+            rawWasEmpty = true;
+            parsed = appData;
+          } else {
+            parsed = JSON.parse(rawText);
+          }
+
+          appData = normalizeLoadedData(parsed);
+          safeSetStorage(LOCAL_BACKUP_KEY, JSON.stringify(appData));
+          fileHandle = handle;
+          document.getElementById('reconnectBanner').className = 'reconnect-banner';
+
+          updateStatusUI('synced', '已連線並同步本機 JSON', {
+            fileName: handle.name,
+            readTime: formatNowTime() + ' (' + triggerSource + ')'
+          });
+          addFileLog('read', triggerSource + '成功：「' + handle.name + '」（共 ' + appData.todos.length + ' 筆待辦、' + appData.systems.length + ' 個系統別）');
+          showToast('已成功讀取檔案：' + handle.name, false);
+
+          renderAll();
+          if (rawWasEmpty) return syncWriteToJson('初始化空白 JSON 檔案');
+        }).catch(function (err) {
+          updateStatusUI('error', '讀取 JSON 檔案失敗', { fileName: handle ? handle.name : '未知檔案' });
+          addFileLog('error', '讀取失敗：' + err.message);
+          showToast('讀取 JSON 失敗：' + err.message, true);
+        });
+      }
+
+      function syncWriteToJson(reason) {
+        appData.updatedAt = new Date().toISOString();
+        safeSetStorage(LOCAL_BACKUP_KEY, JSON.stringify(appData));
+
+        if (!fileHandle) {
+          updateStatusUI('disconnected', '尚未綁定本機 JSON（已暫存畫面）', {
+            writeTime: formatNowTime() + '（' + reason + ' - 尚未綁定檔案）'
+          });
+          addFileLog('error', '異動「' + reason + '」已完成，但尚未綁定本機 JSON 檔');
+          showToast('已更新畫面！請點上方「建立新 JSON 檔」以同步存入硬碟', false);
+          return Promise.resolve();
+        }
+
+        if (isSaving) {
+          pendingSaveReason = reason;
+          return Promise.resolve();
+        }
+
+        isSaving = true;
+        updateStatusUI('saving', '正在寫入本機 JSON...');
+
+        return fileHandle.queryPermission({ mode: 'readwrite' }).then(function (perm) {
+          if (perm === 'granted') return 'granted';
+          return fileHandle.requestPermission({ mode: 'readwrite' });
+        }).then(function (permResult) {
+          if (permResult !== 'granted') throw new Error('未取得檔案寫入授權');
+          return fileHandle.createWritable();
+        }).then(function (writable) {
+          return writable.write(JSON.stringify(appData, null, 2)).then(function () { return writable.close(); });
+        }).then(function () {
+          updateStatusUI('synced', '已即時同步至本機 JSON', {
+            fileName: fileHandle.name,
+            writeTime: formatNowTime() + '（' + reason + '）'
+          });
+          addFileLog('write', '同步寫入成功：「' + fileHandle.name + '」— ' + reason);
+          showToast('已即時同步至 ' + fileHandle.name + '（' + reason + '）', false);
+        }).catch(function (err) {
+          updateStatusUI('error', 'JSON 同步寫入失敗');
+          addFileLog('error', '寫入失敗（' + reason + '）：' + err.message);
+          showToast('寫入 JSON 失敗：' + err.message, true);
+        }).then(function () {
+          isSaving = false;
+          if (pendingSaveReason) {
+            var next = pendingSaveReason;
+            pendingSaveReason = '';
+            return syncWriteToJson(next);
+          }
+        });
+      }
+
+      function handleNewJson() {
+        if (typeof window.showSaveFilePicker !== 'function') {
+          showToast('目前環境不支援直連寫入，請用電腦版 Chrome/Edge 開啟；已為您下載初始 JSON', true);
+          triggerJsonDownload('work_todos.json');
+          return;
+        }
+        window.showSaveFilePicker({
+          suggestedName: 'work_todos.json',
+          types: [{ description: 'JSON 資料檔案', accept: { 'application/json': ['.json'] } }]
+        }).then(function (handle) {
+          fileHandle = handle;
+          document.getElementById('reconnectBanner').className = 'reconnect-banner';
+          return saveFileHandleToDB(handle).then(function () {
+            return syncWriteToJson('建立新本機 JSON 檔案');
+          }).then(function () {
+            updateStatusUI('synced', '已連線並同步本機 JSON', {
+              fileName: handle.name,
+              readTime: formatNowTime() + ' (新建綁定)'
+            });
+          });
+        }).catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          triggerJsonDownload('work_todos.json');
+        });
+      }
+
+      function handleOpenJson() {
+        if (typeof window.showOpenFilePicker !== 'function') {
+          document.getElementById('fallbackFileInput').click();
+          return;
+        }
+        window.showOpenFilePicker({
+          multiple: false,
+          types: [{ description: 'JSON 資料檔案', accept: { 'application/json': ['.json'] } }]
+        }).then(function (handles) {
+          var handle = handles[0];
+          return handle.requestPermission({ mode: 'readwrite' }).then(function (perm) {
+            if (perm !== 'granted') throw new Error('需要允許檔案讀寫權限才能自動同步');
+            return saveFileHandleToDB(handle).then(function () {
+              return readFromBoundFile(handle, '手動開啟檔案');
+            });
+          });
+        }).catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          document.getElementById('fallbackFileInput').click();
+        });
+      }
+
+      document.getElementById('fallbackFileInput').onchange = function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            appData = normalizeLoadedData(JSON.parse(String(ev.target.result || '{}')));
+            safeSetStorage(LOCAL_BACKUP_KEY, JSON.stringify(appData));
+            renderAll();
+            updateStatusUI('waiting', '單次匯入模式（未支援直連覆寫）', {
+              fileName: file.name + '（異動後請點「匯出備份」存檔）',
+              readTime: formatNowTime() + ' (傳統讀取)'
+            });
+            addFileLog('read', '已透過備援模式載入「' + file.name + '」');
+            showToast('已讀取 ' + file.name, false);
+          } catch (err) {
+            showToast('JSON 格式解析失敗：' + err.message, true);
+          }
+          e.target.value = '';
+        };
+        reader.readAsText(file, 'utf-8');
+      };
+
+      /* 畫面渲染（今日待辦 ＋ 所有待辦總覽 ＋ 系統別維護） */
+      function getSystemById(sysId) {
+        for (var i = 0; i < appData.systems.length; i++) {
+          if (appData.systems[i].id === sysId) return appData.systems[i];
+        }
+        return { id: 'unassigned', name: '未分類系統', color: '#94a3b8' };
+      }
+      function hasSystemId(sysId) {
+        for (var i = 0; i < appData.systems.length; i++) {
+          if (appData.systems[i].id === sysId) return true;
+        }
+        return false;
+      }
+      function findTodoById(id) {
+        for (var i = 0; i < appData.todos.length; i++) {
+          if (appData.todos[i].id === id) return appData.todos[i];
+        }
+        return null;
+      }
+
+      function renderSystemSelects() {
+        var html = '';
+        for (var i = 0; i < appData.systems.length; i++) {
+          var s = appData.systems[i];
+          html += '<option value="' + escapeHtml(s.id) + '">' + escapeHtml(s.name) + '</option>';
+        }
+        var addSelect = document.getElementById('addSystem');
+        var prevAdd = addSelect.value;
+        addSelect.innerHTML = html;
+        if (hasSystemId(prevAdd)) addSelect.value = prevAdd;
+
+        var editSelect = document.getElementById('editSystem');
+        var prevEdit = editSelect.value;
+        editSelect.innerHTML = html;
+        if (hasSystemId(prevEdit)) editSelect.value = prevEdit;
+      }
+
+      function renderSystemFilterPills() {
+        if (uiFilterSystem !== 'ALL' && !hasSystemId(uiFilterSystem)) uiFilterSystem = 'ALL';
+        var activeTotal = 0;
+        for (var a = 0; a < appData.todos.length; a++) {
+          if (appData.todos[a].status !== 'done') activeTotal++;
+        }
+        var bar = document.getElementById('systemFilterBar');
+        var html = '<button type="button" class="sys-pill ' + (uiFilterSystem === 'ALL' ? 'active' : '') + '" data-sys="ALL">全部系統別 (未完成 ' + activeTotal + ')</button>';
+        for (var i = 0; i < appData.systems.length; i++) {
+          var sys = appData.systems[i];
+          var cnt = 0;
+          for (var j = 0; j < appData.todos.length; j++) {
+            if (appData.todos[j].systemId === sys.id && appData.todos[j].status !== 'done') cnt++;
+          }
+          html += '<button type="button" class="sys-pill ' + (uiFilterSystem === sys.id ? 'active' : '') + '" data-sys="' + escapeHtml(sys.id) + '">' +
+                  '<span class="sys-dot" style="background:' + escapeHtml(sys.color) + ';"></span>' + escapeHtml(sys.name) + ' (' + cnt + ')</button>';
+        }
+        bar.innerHTML = html;
+        var pills = bar.querySelectorAll('.sys-pill');
+        for (var k = 0; k < pills.length; k++) {
+          pills[k].onclick = function () {
+            uiFilterSystem = this.getAttribute('data-sys');
+            renderSystemFilterPills();
+            renderAllTodoTable();
+          };
+        }
+      }
+
+      function renderStats() {
+        var today = getTodayDateStr();
+        var total = appData.todos.length, done = 0, overdue = 0, todayActive = 0;
+        for (var i = 0; i < total; i++) {
+          var t = appData.todos[i];
+          if (t.status === 'done') {
+            done++;
+          } else {
+            var isOverdue = (t.dueDate && t.dueDate < today);
+            if (isOverdue) overdue++;
+            if (t.plannedDate === today || t.dueDate === today || isOverdue) todayActive++;
+          }
+        }
+        document.getElementById('statTotal').textContent = String(total);
+        document.getElementById('statPending').textContent = String(total - done);
+        document.getElementById('statToday').textContent = String(todayActive);
+        document.getElementById('statOverdue').textContent = String(overdue);
+        document.getElementById('statDone').textContent = String(done);
+      }
+
+      function formatPlannedBadge(plannedDate, status) {
+        if (!plannedDate) return '<span style="color: var(--text-muted);">—</span>';
+        if (status !== 'done' && plannedDate === getTodayDateStr()) {
+          return '<span class="date-badge plan-today">' + escapeHtml(plannedDate) + ' (今日執行)</span>';
+        }
+        return '<span class="date-badge">' + escapeHtml(plannedDate) + '</span>';
+      }
+
+      function formatDueBadge(dueDate, status) {
+        if (!dueDate) return '<span style="color: var(--text-muted);">—</span>';
+        if (status === 'done') return '<span class="date-badge">' + escapeHtml(dueDate) + '</span>';
+        var today = getTodayDateStr();
+        var diffDays = Math.round((new Date(dueDate + 'T00:00:00').getTime() - new Date(today + 'T00:00:00').getTime()) / 86400000);
+        if (diffDays < 0) return '<span class="date-badge due-overdue">' + escapeHtml(dueDate) + ' (逾期 ' + Math.abs(diffDays) + ' 天)</span>';
+        if (diffDays === 0) return '<span class="date-badge due-today">' + escapeHtml(dueDate) + ' (今日到期)</span>';
+        if (diffDays <= 3) return '<span class="date-badge due-soon">' + escapeHtml(dueDate) + ' (剩 ' + diffDays + ' 天)</span>';
+        return '<span class="date-badge">' + escapeHtml(dueDate) + '</span>';
+      }
+
+      function populateRowsAndBindEvents(tbody, list, emptyMsg) {
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="empty-state">' + emptyMsg + '</td></tr>';
+          return;
+        }
+        var html = '';
+        for (var idx = 0; idx < list.length; idx++) {
+          var item = list[idx];
+          var sys = getSystemById(item.systemId);
+          var isDone = item.status === 'done';
+          html += '<tr class="' + (isDone ? 'row-done' : '') + '">' +
+            '<td><div style="display:flex;align-items:center;gap:6px;">' +
+              '<input type="checkbox" class="chk-done" data-id="' + escapeHtml(item.id) + '" ' + (isDone ? 'checked' : '') + ' style="width:17px;height:17px;cursor:pointer;" title="打勾標記完成" />' +
+              '<select class="status-select-inline" data-id="' + escapeHtml(item.id) + '">' +
+                '<option value="pending" ' + (item.status === 'pending' ? 'selected' : '') + '>待處理</option>' +
+                '<option value="in_progress" ' + (item.status === 'in_progress' ? 'selected' : '') + '>進行中</option>' +
+                '<option value="done" ' + (item.status === 'done' ? 'selected' : '') + '>已完成</option>' +
+              '</select>' +
+            '</div></td>' +
+            '<td><span class="sys-tag" style="border-left:4px solid ' + escapeHtml(sys.color) + ';"><span class="sys-dot" style="background:' + escapeHtml(sys.color) + ';"></span>' + escapeHtml(sys.name) + '</span></td>' +
+            '<td><div class="todo-title-text">' + escapeHtml(item.title) + '</div>' + (item.note ? '<div class="todo-note-text">' + escapeHtml(item.note) + '</div>' : '') + '</td>' +
+            '<td>' + formatPlannedBadge(item.plannedDate, item.status) + '</td>' +
+            '<td>' + formatDueBadge(item.dueDate, item.status) + '</td>' +
+            '<td><div style="display:flex;gap:4px;align-items:center;">' +
+              '<button type="button" class="btn-outline btn-sm btn-edit-todo" data-id="' + escapeHtml(item.id) + '">編輯</button>' +
+              '<button type="button" class="btn-danger-ghost btn-del-todo" data-id="' + escapeHtml(item.id) + '">刪除</button>' +
+            '</div></td></tr>';
+        }
+        tbody.innerHTML = html;
+
+        var chks = tbody.querySelectorAll('.chk-done');
+        for (var c = 0; c < chks.length; c++) {
+          chks[c].onchange = function () {
+            var target = findTodoById(this.getAttribute('data-id'));
+            if (!target) return;
+            target.status = this.checked ? 'done' : 'pending';
+            target.updatedAt = new Date().toISOString();
+            renderAll();
+            syncWriteToJson('更新待辦狀態「' + target.title + '」');
+          };
+        }
+        var sels = tbody.querySelectorAll('.status-select-inline');
+        for (var s = 0; s < sels.length; s++) {
+          sels[s].onchange = function () {
+            var target = findTodoById(this.getAttribute('data-id'));
+            if (!target) return;
+            target.status = this.value;
+            target.updatedAt = new Date().toISOString();
+            renderAll();
+            syncWriteToJson('變更待辦狀態「' + target.title + '」');
+          };
+        }
+        var edits = tbody.querySelectorAll('.btn-edit-todo');
+        for (var eIdx = 0; eIdx < edits.length; eIdx++) {
+          edits[eIdx].onclick = function () { openEditTodoModal(this.getAttribute('data-id')); };
+        }
+        var dels = tbody.querySelectorAll('.btn-del-todo');
+        for (var dIdx = 0; dIdx < dels.length; dIdx++) {
+          dels[dIdx].onclick = function () {
+            var btn = this, id = btn.getAttribute('data-id');
+            if (btn.getAttribute('data-confirm') !== 'yes') {
+              btn.setAttribute('data-confirm', 'yes');
+              btn.className = 'btn-danger btn-sm';
+              btn.textContent = '確定刪除？';
+              setTimeout(function () {
+                if (btn && btn.getAttribute('data-confirm') === 'yes') {
+                  btn.removeAttribute('data-confirm');
+                  btn.className = 'btn-danger-ghost btn-del-todo';
+                  btn.textContent = '刪除';
+                }
+              }, 3500);
+              return;
+            }
+            var target = findTodoById(id);
+            var title = target ? target.title : '';
+            var nextTodos = [];
+            for (var m = 0; m < appData.todos.length; m++) {
+              if (appData.todos[m].id !== id) nextTodos.push(appData.todos[m]);
+            }
+            appData.todos = nextTodos;
+            renderAll();
+            syncWriteToJson('刪除待辦「' + title + '」');
+          };
+        }
+      }
+
+      function renderTodayTable() {
+        var today = getTodayDateStr();
+        var includeOverdue = document.getElementById('chkIncludeOverdueInToday').checked;
+        var mode = document.getElementById('todayFilterStatus').value;
+        var list = [];
+        for (var i = 0; i < appData.todos.length; i++) {
+          var t = appData.todos[i];
+          var isOverdue = (includeOverdue && t.dueDate && t.dueDate < today && t.status !== 'done');
+          if (t.plannedDate !== today && t.dueDate !== today && !isOverdue) continue;
+          if (mode === 'active' && t.status === 'done') continue;
+          list.push(t);
+        }
+        list.sort(function (a, b) {
+          if ((a.status === 'done') !== (b.status === 'done')) return a.status === 'done' ? 1 : -1;
+          return (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31');
+        });
+        document.getElementById('todaySectionBadge').textContent = list.length + ' 筆';
+        populateRowsAndBindEvents(document.getElementById('todayTableBody'), list, '目前沒有未完成的今日待辦事項。');
+      }
+
+      function renderAllTodoTable() {
+        var statusFilter = document.getElementById('filterStatus').value;
+        var sortBy = document.getElementById('sortBy').value;
+        var keyword = document.getElementById('searchKeyword').value.replace(/^\s+|\s+$/g, '').toLowerCase();
+        var list = [];
+        for (var i = 0; i < appData.todos.length; i++) {
+          var todo = appData.todos[i];
+          if (uiFilterSystem !== 'ALL' && todo.systemId !== uiFilterSystem) continue;
+          if (statusFilter === 'active' && todo.status === 'done') continue;
+          if ((statusFilter === 'pending' || statusFilter === 'in_progress' || statusFilter === 'done') && todo.status !== statusFilter) continue;
+          if (keyword) {
+            var sysName = getSystemById(todo.systemId).name.toLowerCase();
+            if (todo.title.toLowerCase().indexOf(keyword) === -1 && todo.note.toLowerCase().indexOf(keyword) === -1 && sysName.indexOf(keyword) === -1) continue;
+          }
+          list.push(todo);
+        }
+        list.sort(function (a, b) {
+          if ((a.status === 'done') !== (b.status === 'done')) return a.status === 'done' ? 1 : -1;
+          if (sortBy === 'dueAsc') return (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31');
+          if (sortBy === 'plannedAsc') return (a.plannedDate || '9999-12-31').localeCompare(b.plannedDate || '9999-12-31');
+          if (sortBy === 'system') return getSystemById(a.systemId).name.localeCompare(getSystemById(b.systemId).name);
+          return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+        });
+        document.getElementById('filteredCount').textContent = String(list.length);
+        document.getElementById('allCount').textContent = String(appData.todos.length);
+        populateRowsAndBindEvents(document.getElementById('todoTableBody'), list, '目前沒有符合條件的未完成待辦事項。若要查看歷史已完成項目，請將上方狀態切換為「顯示全部（含已完成）」。');
+      }
+
+      function renderSystemManageModalList() {
+        var container = document.getElementById('systemManageList');
+        var html = '';
+        for (var i = 0; i < appData.systems.length; i++) {
+          var sys = appData.systems[i], usedCount = 0;
+          for (var j = 0; j < appData.todos.length; j++) {
+            if (appData.todos[j].systemId === sys.id) usedCount++;
+          }
+          html += '<div class="sys-manage-item" data-id="' + escapeHtml(sys.id) + '">' +
+            '<input type="color" class="edit-sys-color" value="' + escapeHtml(sys.color) + '" />' +
+            '<input type="text" class="edit-sys-name" value="' + escapeHtml(sys.name) + '" />' +
+            '<span style="font-size:12px;color:var(--text-muted);white-space:nowrap;">(' + usedCount + ' 筆待辦)</span>' +
+            '<button type="button" class="btn-outline btn-sm btn-save-sys">儲存修改</button>' +
+            '<button type="button" class="btn-danger-ghost btn-del-sys">刪除</button></div>';
+        }
+        container.innerHTML = html;
+
+        var rows = container.querySelectorAll('.sys-manage-item');
+        for (var r = 0; r < rows.length; r++) {
+          (function (row) {
+            var sysId = row.getAttribute('data-id');
+            var colorInput = row.querySelector('.edit-sys-color');
+            var nameInput = row.querySelector('.edit-sys-name');
+            var delBtn = row.querySelector('.btn-del-sys');
+
+            function doSaveSys() {
+              var newName = nameInput.value.replace(/^\s+|\s+$/g, '');
+              if (!newName) { showToast('系統別名稱不能為空白！', true); return; }
+              var target = getSystemById(sysId);
+              target.name = newName;
+              target.color = colorInput.value;
+              renderAll();
+              renderSystemManageModalList();
+              syncWriteToJson('維護更新系統別「' + newName + '」');
+            }
+            row.querySelector('.btn-save-sys').onclick = doSaveSys;
+            colorInput.onchange = doSaveSys;
+
+            delBtn.onclick = function () {
+              if (appData.systems.length <= 1) { showToast('請至少保留 1 個系統別！', true); return; }
+              if (delBtn.getAttribute('data-confirm') !== 'yes') {
+                delBtn.setAttribute('data-confirm', 'yes');
+                delBtn.className = 'btn-danger btn-sm';
+                delBtn.textContent = '確定刪除？';
+                return;
+              }
+              var target = getSystemById(sysId), fallback = null, remaining = [];
+              for (var x = 0; x < appData.systems.length; x++) {
+                if (appData.systems[x].id !== sysId) {
+                  if (!fallback) fallback = appData.systems[x];
+                  remaining.push(appData.systems[x]);
+                }
+              }
+              for (var y = 0; y < appData.todos.length; y++) {
+                if (appData.todos[y].systemId === sysId && fallback) appData.todos[y].systemId = fallback.id;
+              }
+              appData.systems = remaining;
+              renderAll();
+              renderSystemManageModalList();
+              syncWriteToJson('刪除系統別「' + target.name + '」');
+            };
+          })(rows[r]);
+        }
+      }
+
+      function renderAll() {
+        renderSystemSelects();
+        renderSystemFilterPills();
+        renderStats();
+        renderTodayTable();
+        renderAllTodoTable();
+      }
+
+      function openEditTodoModal(todoId) {
+        var todo = findTodoById(todoId);
+        if (!todo) return;
+        renderSystemSelects();
+        document.getElementById('editId').value = todo.id;
+        document.getElementById('editTitle').value = todo.title;
+        document.getElementById('editSystem').value = todo.systemId;
+        document.getElementById('editPlannedDate').value = todo.plannedDate;
+        document.getElementById('editDueDate').value = todo.dueDate;
+        document.getElementById('editStatus').value = todo.status;
+        document.getElementById('editNote').value = todo.note;
+        document.getElementById('editTodoModal').className = 'modal-backdrop show';
+      }
+
+      /* 事件監聽 */
+      document.getElementById('btnNewJson').onclick = handleNewJson;
+      document.getElementById('btnOpenJson').onclick = handleOpenJson;
+      document.getElementById('btnReloadJson').onclick = function () {
+        if (!fileHandle) { showToast('目前尚未綁定本機 JSON 檔！請先點「建立新 JSON 檔」或「開啟現有 JSON 檔」', true); return; }
+        readFromBoundFile(fileHandle, '手動重新讀取');
+      };
+      document.getElementById('btnExportJson').onclick = function () { triggerJsonDownload(); };
+      document.getElementById('btnToggleLog').onclick = function () {
+        var p = document.getElementById('logPanel');
+        p.className = p.className.indexOf('show') !== -1 ? 'log-panel' : 'log-panel show';
+      };
+
+      document.getElementById('btnSetPlannedToday').onclick = function () { document.getElementById('addPlannedDate').value = getTodayDateStr(); };
+      document.getElementById('btnSetDueToday').onclick = function () { document.getElementById('addDueDate').value = getTodayDateStr(); };
+
+      function openSysModal() {
+        renderSystemManageModalList();
+        document.getElementById('systemModal').className = 'modal-backdrop show';
+      }
+      document.getElementById('btnManageSystems').onclick = openSysModal;
+      document.getElementById('btnQuickSys').onclick = openSysModal;
+      document.getElementById('btnCloseSysModal').onclick = function () { document.getElementById('systemModal').className = 'modal-backdrop'; };
+
+      document.getElementById('addSystemForm').onsubmit = function (e) {
+        e.preventDefault();
+        var nameInput = document.getElementById('newSysName');
+        var name = nameInput.value.replace(/^\s+|\s+$/g, '');
+        if (!name) return;
+        for (var i = 0; i < appData.systems.length; i++) {
+          if (appData.systems[i].name === name) { showToast('系統別「' + name + '」已存在！', true); return; }
+        }
+        var newSys = { id: 'sys_' + Date.now() + '_' + Math.floor(Math.random() * 1000), name: name, color: document.getElementById('newSysColor').value };
+        appData.systems.push(newSys);
+        nameInput.value = '';
+        renderAll();
+        document.getElementById('addSystem').value = newSys.id;
+        renderSystemManageModalList();
+        syncWriteToJson('新增系統別「' + newSys.name + '」');
+      };
+
+      document.getElementById('addTodoForm').onsubmit = function (e) {
+        e.preventDefault();
+        var title = document.getElementById('addTitle').value.replace(/^\s+|\s+$/g, '');
+        if (!title) return;
+        var newTodo = {
+          id: 'todo_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+          title: title,
+          systemId: document.getElementById('addSystem').value,
+          plannedDate: document.getElementById('addPlannedDate').value,
+          dueDate: document.getElementById('addDueDate').value,
+          status: document.getElementById('addStatus').value,
+          note: document.getElementById('addNote').value.replace(/^\s+|\s+$/g, ''),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+        appData.todos.unshift(newTodo);
+        document.getElementById('addTitle').value = '';
+        document.getElementById('addPlannedDate').value = '';
+        document.getElementById('addDueDate').value = '';
+        document.getElementById('addStatus').value = 'pending';
+        document.getElementById('addNote').value = '';
+        renderAll();
+        syncWriteToJson('新增待辦「' + newTodo.title + '」');
+      };
+
+      document.getElementById('chkIncludeOverdueInToday').onchange = renderTodayTable;
+      document.getElementById('todayFilterStatus').onchange = renderTodayTable;
+      document.getElementById('filterStatus').onchange = renderAllTodoTable;
+      document.getElementById('sortBy').onchange = renderAllTodoTable;
+      document.getElementById('searchKeyword').oninput = renderAllTodoTable;
+      document.getElementById('btnResetFilter').onclick = function () {
+        uiFilterSystem = 'ALL';
+        document.getElementById('filterStatus').value = 'active';
+        document.getElementById('sortBy').value = 'dueAsc';
+        document.getElementById('searchKeyword').value = '';
+        renderAll();
+        showToast('已重設為預設檢視：顯示全部系統別（僅未完成）', false);
+      };
+
+      function closeEditModal() { document.getElementById('editTodoModal').className = 'modal-backdrop'; }
+      document.getElementById('btnCloseEditModal').onclick = closeEditModal;
+      document.getElementById('btnCancelEdit').onclick = closeEditModal;
+
+      document.getElementById('editTodoForm').onsubmit = function (e) {
+        e.preventDefault();
+        var target = findTodoById(document.getElementById('editId').value);
+        if (!target) return;
+        target.title = document.getElementById('editTitle').value.replace(/^\s+|\s+$/g, '');
+        target.systemId = document.getElementById('editSystem').value;
+        target.plannedDate = document.getElementById('editPlannedDate').value;
+        target.dueDate = document.getElementById('editDueDate').value;
+        target.status = document.getElementById('editStatus').value;
+        target.note = document.getElementById('editNote').value.replace(/^\s+|\s+$/g, '');
+        target.updatedAt = new Date().toISOString();
+        closeEditModal();
+        renderAll();
+        syncWriteToJson('編輯待辦「' + target.title + '」');
+      };
+
+      /* 啟動與自動讀取本機 JSON */
+      function autoInitOnStartup() {
+        var cached = safeGetStorage(LOCAL_BACKUP_KEY);
+        if (cached) {
+          try { appData = normalizeLoadedData(JSON.parse(cached)); } catch (e) {}
+        }
+        renderAll();
+        addFileLog('read', '工具已啟動就緒');
+
+        if (typeof window.showOpenFilePicker !== 'function') {
+          addFileLog('error', '目前瀏覽器不支援直連覆寫，請使用電腦版 Chrome 或 Edge 開啟');
+          return;
+        }
+
+        getSavedFileHandleFromDB().then(function (savedHandle) {
+          if (!savedHandle) {
+            addFileLog('error', '尚未綁定本機 JSON 檔，請點擊上方「建立新 JSON 檔」或「開啟現有 JSON 檔」');
+            return;
+          }
+          savedHandle.queryPermission({ mode: 'readwrite' }).then(function (perm) {
+            if (perm === 'granted') {
+              readFromBoundFile(savedHandle, '開啟工具自動讀取');
+            } else {
+              document.getElementById('reconnectFileName').textContent = savedHandle.name;
+              document.getElementById('reconnectBanner').className = 'reconnect-banner show';
+              updateStatusUI('waiting', '等待授權讀取上次檔案 (' + savedHandle.name + ')', {
+                fileName: savedHandle.name + '（待點擊授權）'
+              });
+              addFileLog('error', '偵測到上次綁定檔案「' + savedHandle.name + '」，請點黃色橫幅一鍵讀取');
+
+              document.getElementById('btnReconnect').onclick = function () {
+                savedHandle.requestPermission({ mode: 'readwrite' }).then(function (newPerm) {
+                  if (newPerm === 'granted') readFromBoundFile(savedHandle, '一鍵恢復連線讀取');
+                  else showToast('未授予檔案讀寫權限', true);
+                }).catch(function (err) {
+                  showToast('授權失敗：' + err.message, true);
+                });
+              };
+            }
+          });
+        });
+      }
+
+      autoInitOnStartup();
+    })();
+  </script>
+</body>
+</html>
